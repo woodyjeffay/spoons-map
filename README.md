@@ -4,15 +4,39 @@ A Voronoi map of the UK with one territory per Wetherspoon pub, drawn over an Op
 
 A fan-made project, not affiliated with J D Wetherspoon.
 
-## Run it
+Live at **https://spoons-map.vercel.app**. The old GitHub Pages address forwards there and brings your visits with it.
 
-It's a static page. Serve the folder and open it:
+## Leaderboard
+
+Pick a name and submit your territory, and you're ranked by land claimed (then by pub count). Your entry updates as you mark more pubs. Click anyone on the board to see their territory in orange.
+
+How it's kept honest and safe:
+
+- The server works out every total from its own copy of `pubs.json`. Unknown pub ids are dropped, and any numbers the browser sends are ignored.
+- Creating an entry returns a secret token that only your browser keeps. Updates need it, and the database stores only its SHA-256 hash.
+- Names are unique (case-insensitive), 2–24 letters, numbers, spaces or `. ' _ -`, and always shown as plain text.
+- Writes must come from the site itself (Origin check), must be JSON and are size-capped. They're rate-limited per IP: 20 updates per 10 minutes, and 3 new entries a day.
+- The site sends a strict Content-Security-Policy and other security headers (see `vercel.json`).
+- Visits are self-reported, so nothing stops someone claiming pubs they haven't been to. To remove an entry:
 
 ```sh
-python3 -m http.server 8000
+curl -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" "https://spoons-map.vercel.app/api/admin?id=<entry id>"
 ```
 
-Then go to http://localhost:8000, or use the live version at https://woodyjeffay.github.io/spoons-map/. Your visits are saved in your browser's localStorage.
+`ADMIN_TOKEN` is a sensitive environment variable in the Vercel project. Entry ids are in `/api/leaderboard`.
+
+## Run it
+
+Hosted on Vercel: static files plus the functions in `api/`, with Upstash Redis storage. All keys are prefixed `spoons:`, because the database is shared with another project. To run it locally with the API:
+
+```sh
+npm install
+vercel link
+vercel env pull .env.local
+vercel dev
+```
+
+Without the leaderboard, any static server works: `python3 -m http.server 8000`. Your visits are saved in your browser's localStorage.
 
 ## Data
 

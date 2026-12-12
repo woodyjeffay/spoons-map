@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Spoons territory</title>
-<meta name="claude:search" content="A Voronoi map of the UK split into one territory per Wetherspoon pub, drawn over a detailed street map. Mark the pubs you have visited and their cells turn navy blue, claiming that patch of the country, with totals for land area and share of the UK. Search pubs by name or town, zoom and pan like any web map. A pub-crawl conquest map in a simple blue and white style.">
+<meta name="claude:search" content="A Voronoi map of the UK split into one territory per Wetherspoon pub, drawn over a detailed street map. Mark the pubs you have visited and their cells turn navy blue, claiming that patch of the country, with totals for land area and share of the UK. Submit your territory to a public leaderboard and view other players' maps. Search pubs by name or town, zoom and pan like any web map. A pub-crawl conquest map in a simple blue and white style.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{color-scheme:light dark;
 --navy:#1c3f7a;--sea:light-dark(#dce7f4,#0a1a33);--land:light-dark(#fff,#13294d);--edge:light-dark(#c5d2e6,#2d4672);
---claim:light-dark(#1c3f7a,#6f9be6);--hi:light-dark(#3d7be0,#b5cff7);--water:light-dark(#9fbbe0,#2f5a94);--road:light-dark(#e7c9a6,#5b4a3a);
+--claim:light-dark(#1c3f7a,#6f9be6);--hi:light-dark(#3d7be0,#b5cff7);--water:light-dark(#9fbbe0,#2f5a94);--rival:light-dark(#d9480f,#ff8a4c);--road:light-dark(#e7c9a6,#5b4a3a);
 --panel:light-dark(#fff,#0f2244);--ink:light-dark(#14264a,#eef3fb);--muted:light-dark(#5a6b88,#a8b8d4);--line:light-dark(#dfe6f1,#25406b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -63,6 +63,17 @@ li .nm{overflow:hidden;text-overflow:ellipsis}
 #card p{margin:2px 0 12px;color:var(--muted);font-size:14px}
 #card .row{display:flex;gap:8px;flex-wrap:wrap}
 .empty{color:var(--muted);font-size:14px;padding:6px}
+.note{font-size:14px;color:var(--muted);margin:8px 0}
+.note[data-err]{color:var(--rival)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+h2 small{font-weight:400;color:var(--muted);font-size:13px;margin-left:6px}
+#lbForm{display:flex;gap:8px;flex-wrap:wrap}#lbForm input{flex:1 1 140px;margin:0}
+#lbForm button:disabled{opacity:.6}
+#lb li .rk{display:inline-block;min-width:2em;color:var(--claim)}
+#lb li.me{background:var(--sea);font-weight:500}
+#viewing{position:absolute;left:50%;transform:translateX(-50%);bottom:28px;z-index:500;background:var(--panel);border:2px solid var(--rival);border-radius:8px;padding:8px 8px 8px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 4px 14px #0003;font-size:14px;max-width:calc(100% - 24px)}
+#viewing[hidden]{display:none}
+#viewing button{font:inherit;font-weight:500;border:0;border-radius:6px;background:var(--rival);color:#fff;padding:8px 12px;min-height:40px;cursor:pointer;white-space:nowrap}
 .src{margin-top:24px;font-size:13px;color:var(--muted)}
 .src a{color:inherit}
 @media(max-width:800px){
@@ -76,7 +87,7 @@ li .nm{overflow:hidden;text-overflow:ellipsis}
 </head>
 <body>
 <div id="app">
- <div id="map" role="application" aria-label="Map of the UK divided into one territory per Wetherspoon pub"><div id="status">Loading map…</div></div>
+ <div id="map" role="application" aria-label="Map of the UK divided into one territory per Wetherspoon pub"><div id="status">Loading map…</div><div id="viewing" hidden><span id="vT"></span><button id="vBack" type="button">Back to my map</button></div></div>
  <aside>
   <header><h1>Spoons territory</h1>
   <p class="lede">Every patch of the UK belongs to its nearest Wetherspoon. Visit a pub, mark it, and that land is yours.</p></header>
@@ -97,6 +108,13 @@ li .nm{overflow:hidden;text-overflow:ellipsis}
   </div>
   <h2>Your territory</h2>
   <ul id="mine"></ul>
+  <section id="lbBox" hidden>
+   <h2>Leaderboard <small id="lbCount"></small></h2>
+   <form id="lbForm"><label for="lbName" class="vh">Your name on the leaderboard</label><input id="lbName" maxlength="24" placeholder="Your name" autocomplete="nickname" required><button id="lbGo">Submit my territory</button></form>
+   <p id="lbMsg" class="note" aria-live="polite">Pick a name to put your territory on the board. Click anyone to see their map.</p>
+   <ol id="lb"></ol>
+  </section>
+  <p id="lbOff" class="note" hidden>The leaderboard lives on the website: <a href="https://spoons-map.vercel.app/">spoons-map.vercel.app</a></p>
   <h2>Biggest unclaimed territories</h2>
   <ul id="big"></ul>
   <p class="src">Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Pubs from OpenStreetMap, December 2026. Coastline from <a href="https://www.naturalearthdata.com/">Natural Earth</a>; backup map towns from <a href="https://www.geonames.org/">GeoNames</a>. Areas are land only. <span id="saveNote">Visits are saved in this browser.</span> A fan-made map, not affiliated with J D Wetherspoon.</p>
@@ -104,202 +122,6 @@ li .nm{overflow:hidden;text-overflow:ellipsis}
  </aside>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script>
-{
-const UK_KM2=242306, LS='spoons.visited.v1';
-const $=id=>document.getElementById(id);
-const fmt=n=>Math.round(n).toLocaleString('en-GB');
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const probe=document.createElement('i');probe.hidden=true;document.body.append(probe);
-const css=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
-let pubs=[],byId=new Map(),visited=new Map(),sel=null,map,layers=new Map(),dots=new Map(),db=null,uid=null;
-const pending=new Set();
-
-function loadLocal(){try{const a=JSON.parse(localStorage.getItem(LS)||'{}');for(const k in a)visited.set(k,a[k])}catch(e){}}
-function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(Object.fromEntries(visited)))}catch(e){}}
-
-const UK=[[49.85,-8.7],[60.9,1.8]];
-const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
-
-async function main(){
- loadLocal();
- map=L.map('map',{zoomSnap:.25,zoomDelta:.5,wheelPxPerZoomLevel:90,minZoom:5,maxZoom:18,maxBounds:[[47.5,-14],[62.5,5]],maxBoundsViscosity:.8,zoomControl:false,preferCanvas:false});
- map.fitBounds(UK);
- map.createPane('labels').classList.add('labels');map.getPane('labels').style.zIndex=450;
- map.createPane("dots").style.zIndex=440;
-
- // free basemap: OpenStreetMap's standard tiles, toned down by CSS to suit the page
- const base=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
- const retheme=()=>{document.documentElement.classList.toggle('night',dark());restyleAll()};
- retheme();
- matchMedia('(prefers-color-scheme: dark)').addEventListener('change',retheme);
- new MutationObserver(retheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
- let ok=0,bad=0,fell=false;
- base.on('tileload',()=>ok++);
- base.on('tileerror',()=>{if(++bad>=3&&!ok&&!fell){fell=true;map.removeLayer(base);fallback()}});
-
- // controls
- const Ctl=L.Control.extend({onAdd(){
-  const d=L.DomUtil.create('div','leaflet-bar');
-  const b=(label,html,fn)=>{const x=L.DomUtil.create('button','',d);x.type='button';x.title=label;x.setAttribute('aria-label',label);x.innerHTML=html;L.DomEvent.on(x,'click',e=>{L.DomEvent.stop(e);fn()});return x};
-  b('Zoom in','+',()=>map.zoomIn());
-  b('Zoom out','−',()=>map.zoomOut());
-  b('Whole UK','<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',()=>map.flyToBounds(UK,{duration:.8}));
-  if('geolocation' in navigator)b('Nearest pub to me','<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',nearMe);
-  L.DomEvent.disableClickPropagation(d);return d}});
- new Ctl({position:'topleft'}).addTo(map);
- L.control.scale({imperial:true,metric:true,position:'bottomleft'}).addTo(map);
-
- const [pj,cells]=await Promise.all([fetch('pubs.json').then(r=>r.json()),fetch('cells.json').then(r=>r.json())]);
- pubs=pj;pubs.forEach(p=>byId.set(p.id,p));
- const cellR=L.svg({padding:.5});
- for(const p of pubs){
-  const ll=(cells[p.id]||[]).map(poly=>poly.map(ring=>ring.map(([x,y])=>[y,x])));
-  if(!ll.length)continue;
-  const lay=L.polygon(ll,{renderer:cellR,...cellStyle(p)}).addTo(map);
-  lay.bindTooltip(()=>`<b>${esc(p.n)}</b>${esc(p.c?p.c+' · ':'')}${fmt(p.a)} km²${visited.has(p.id)?' · claimed':''}`,{sticky:true,direction:'top',offset:[0,-8]});
-  lay.on('click',()=>select(p,false));
-  lay.on('mouseover',()=>{lay.setStyle({fillOpacity:cellStyle(p).fillOpacity+.15})});
-  lay.on('mouseout',()=>lay.setStyle(cellStyle(p)));
-  layers.set(p.id,lay);
-  const d=L.circleMarker([p.lat,p.lon],{pane:'dots',interactive:false,...dotStyle(p)}).addTo(map);
-  dots.set(p.id,d);
- }
- map.on('zoomend',()=>{for(const p of pubs)dots.get(p.id)?.setStyle(dotStyle(p))});
- $('status').textContent='';
- render();
- connectDb();
-}
-
-function cellStyle(p){
- const on=visited.has(p.id),s=p===sel,c=css('--claim');
- return{color:s?css('--hi'):c,weight:s?3.5:on?1.2:.9,opacity:s?1:on?.9:.55,fillColor:c,fillOpacity:on?(fellBack?.75:.38):0,fill:true};
-}
-function dotStyle(p){
- const z=map.getZoom(),on=visited.has(p.id);
- return{radius:z<6.5?1.5:z<8?2.5:z<10?3.5:z<13?5:6,weight:z<9?0:1.5,color:css('--land'),fillColor:on?css('--land'):css('--claim'),fillOpacity:on?1:.85,stroke:z>=9||on};
-}
-function restyleAll(){for(const p of pubs){layers.get(p.id)?.setStyle(cellStyle(p));dots.get(p.id)?.setStyle(dotStyle(p))}}
-function restyle(p){if(!p)return;layers.get(p.id)?.setStyle(cellStyle(p));dots.get(p.id)?.setStyle(dotStyle(p))}
-
-// Backup map when tiles cannot load (the Claude page blocks outside images)
-let fellBack=false;
-async function fallback(){
- fellBack=true;
- $('map').style.background=css('--sea');
- const [uk,base]=await Promise.all([fetch('uk.json').then(r=>r.json()),fetch('base.json').then(r=>r.json()).catch(()=>null)]);
- map.createPane('ground').style.zIndex=200;
- L.geoJSON(uk,{pane:'ground',interactive:false,style:{stroke:false,fillColor:css('--land'),fillOpacity:1}}).addTo(map);
- if(base){
-  const line=(c,style)=>L.geoJSON({type:'MultiLineString',coordinates:c},{pane:'ground',interactive:false,style}).addTo(map);
-  line(base.roads,{color:css('--road'),weight:1.5,opacity:1});
-  line(base.rivers,{color:css('--water'),weight:1.3,opacity:1});
-  L.geoJSON({type:'MultiPolygon',coordinates:base.lakes},{pane:'ground',interactive:false,style:{color:css('--water'),weight:.6,fillColor:css('--sea'),fillOpacity:1}}).addTo(map);
-  line(base.borders,{color:css('--muted'),weight:1.4,dashArray:'5 4',opacity:1});
-  const towns=base.places.map(([n,lon,lat,pop])=>({pop,m:L.marker([lat,lon],{pane:'labels',interactive:false,keyboard:false,icon:L.divIcon({className:'',html:`<div class="town${pop>=250000?' big':''}">${esc(n)}</div>`,iconSize:[0,0]})}),n}));
-  const declutter=()=>{
-   const kept=[],b=map.getBounds().pad(.1),z=map.getZoom();
-   for(const t of towns){
-    const ll=t.m.getLatLng();let show=false;
-    if(b.contains(ll)&&kept.length<40+z*25){
-     const pt=map.latLngToContainerPoint(ll),f=t.pop>=250000?14:12,w=t.n.length*f*.55+8,h=f+6;
-     show=!kept.some(k=>Math.abs(k.x-pt.x)*2<k.w+w&&Math.abs(k.y-pt.y)*2<k.h+h);
-     if(show)kept.push({x:pt.x,y:pt.y,w,h});
-    }
-    if(show&&!map.hasLayer(t.m))t.m.addTo(map);else if(!show&&map.hasLayer(t.m))map.removeLayer(t.m);
-   }
-  };
-  map.on('zoomend moveend',declutter);declutter();
- }
- restyleAll();
- $('status').textContent='Simple map shown: detailed map tiles can\'t load here. Open the GitHub Pages version for full detail.';
- setTimeout(()=>$('status').textContent='',9000);
-}
-
-function select(p,fly){
- const prev=sel;sel=p;restyle(prev);restyle(p);layers.get(p.id)?.bringToFront();
- $('card').hidden=false;
- $('cN').textContent=p.n;
- $('cM').textContent=[p.c,p.p,`${fmt(p.a)} km² of territory`].filter(Boolean).join(' · ');
- if(fly)show(p);
- render();
-}
-function show(p){
- const lay=layers.get(p.id);
- if(lay)map.flyToBounds(lay.getBounds(),{padding:[30,30],maxZoom:14,duration:.9});
- else map.flyTo([p.lat,p.lon],13);
-}
-function nearMe(){
- $('status').textContent='Finding you…';
- navigator.geolocation.getCurrentPosition(pos=>{
-  const {latitude:la,longitude:lo}=pos.coords,R=Math.PI/180;
-  let best=null,bd=1e9;
-  for(const p of pubs){const d=((p.lat-la)**2)+((p.lon-lo)*Math.cos(la*R))**2;if(d<bd){bd=d;best=p}}
-  $('status').textContent='';
-  if(best){select(best,false);map.flyTo([la,lo],14,{duration:.9})}
- },()=>{$('status').textContent='Location isn\'t available here.';setTimeout(()=>$('status').textContent='',4000)},{timeout:10000});
-}
-
-function toggle(p){
- if(visited.has(p.id)){visited.delete(p.id);db&&db.doc(`data/users/${uid}/${p.id}`).delete().catch(dbErr)}
- else{const t=Date.now();visited.set(p.id,t);db&&db.doc(`data/users/${uid}/${p.id}`).set({t}).catch(dbErr)}
- if(!db)pending.add(p.id);
- saveLocal();restyle(p);render();
-}
-function dbErr(e){$('saveNote').textContent='Could not save to your account just now; kept in this browser.'}
-
-function li(p,right){
- const l=document.createElement('li');l.tabIndex=0;
- const a=document.createElement('span');a.className='nm';a.textContent=p.n+(p.c?', '+p.c:'');
- const s=document.createElement('small');s.textContent=right;
- l.append(a,s);
- const go=()=>select(p,true);l.onclick=go;l.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
- return l;
-}
-const empty=t=>Object.assign(document.createElement('div'),{className:'empty',textContent:t});
-
-function render(){
- const on=pubs.filter(p=>visited.has(p.id));
- const area=on.reduce((s,p)=>s+p.a,0);
- $('sN').textContent=on.length;$('sNof').textContent=`of ${pubs.length} visited`;
- $('sA').textContent=fmt(area);
- const pc=area/UK_KM2*100;$('sP').textContent=(pc<10&&pc>0?pc.toFixed(1):Math.round(pc))+'%';
- $('bar').style.width=Math.min(100,pc)+'%';
- if(sel){const v=visited.has(sel.id);$('cT').textContent=v?'Unclaim (not visited)':'Mark as visited';$('cT').className=v?'ghost':''}
- const mine=on.sort((a,b)=>(visited.get(b.id)||0)-(visited.get(a.id)||0));
- $('mine').replaceChildren(...(mine.length?mine.map(p=>li(p,fmt(p.a)+' km²')):[empty('Nothing claimed yet. Click a territory on the map or search for your local.')]));
- $('big').replaceChildren(...pubs.filter(p=>!visited.has(p.id)).slice(0,6).map(p=>li(p,fmt(p.a)+' km²')));
-}
-
-$('cT').onclick=()=>sel&&toggle(sel);
-$('cZ').onclick=()=>sel&&show(sel);
-$('q').oninput=()=>{
- const q=$('q').value.trim().toLowerCase();
- if(!q){$('res').replaceChildren();return}
- const hits=pubs.filter(p=>(p.n+' '+p.c+' '+p.p).toLowerCase().includes(q)).slice(0,8);
- $('res').replaceChildren(...(hits.length?hits.map(p=>li(p,visited.has(p.id)?'claimed':fmt(p.a)+' km²')):[empty('No pub matches that.')]));
-};
-
-async function connectDb(){
- try{
-  const [d,u]=await Promise.all([window.claude?.use?.('db'),window.claude?.use?.('user')]);
-  if(!d||!u)return;
-  const id=await u.id();if(!id)return;
-  db=d;uid=id;
-  db.collection(`data/users/${uid}`).onSnapshot(snap=>{
-   if(snap.metadata?.fromCache&&!snap.docs.length)return;
-   const fromDb=new Map(snap.docs.map(s=>[s.id,s.data().t||0]));
-   for(const k of pending){const t=visited.get(k);if(t&&!fromDb.has(k)){db.doc(`data/users/${uid}/${k}`).set({t}).catch(dbErr);fromDb.set(k,t)}else if(!t&&fromDb.has(k)){db.doc(`data/users/${uid}/${k}`).delete().catch(dbErr);fromDb.delete(k)}}
-   pending.clear();
-   visited=new Map([...fromDb].filter(([k])=>byId.has(k)));
-   saveLocal();restyleAll();render();
-   $('saveNote').textContent='Visits are saved to your Claude account, private to you.';
-  },dbErr);
- }catch(e){}
-}
-
-main().catch(e=>{$('status').textContent='The map failed to load. Reload to try again.'});
-}
-</script>
+<script src="app.js"></script>
 </body>
 </html>

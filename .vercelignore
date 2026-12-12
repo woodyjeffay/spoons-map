@@ -1,0 +1,6 @@
+.data
+.claude
+scripts
+node_modules
+.env*
+*.md

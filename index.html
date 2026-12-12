@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Spoons territory</title>
-<meta name="claude:search" content="A Voronoi map of the UK split into one territory per Wetherspoon pub. Mark the pubs you have visited and their cells turn navy blue, claiming that patch of the country, with totals for land area and share of the UK. Search pubs by name or town, zoom and pan the map. A pub-crawl conquest map, like a territory game, in a simple blue and white style.">
+<meta name="claude:search" content="A Voronoi map of the UK split into one territory per Wetherspoon pub. Mark the pubs you have visited and their cells turn navy blue, claiming that patch of the country, with totals for land area and share of the UK. Town names, roads, rivers and borders sit underneath for orientation. Search pubs by name or town, zoom and pan the map. A pub-crawl conquest map, like a territory game, in a simple blue and white style.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
 <style>
 :root{color-scheme:light dark;
 --navy:#1c3f7a;--sea:light-dark(#e6edf7,#0a1a33);--land:light-dark(#fff,#13294d);--edge:light-dark(#c5d2e6,#2d4672);
---claim:light-dark(#1c3f7a,#6f9be6);--hi:light-dark(#5b8fd9,#b5cff7);
+--claim:light-dark(#1c3f7a,#6f9be6);--water:light-dark(#9fbbe0,#2f5a94);--road:light-dark(#e7c9a6,#5b4a3a);--hi:light-dark(#5b8fd9,#b5cff7);
 --panel:light-dark(#fff,#0f2244);--ink:light-dark(#14264a,#eef3fb);--muted:light-dark(#5a6b88,#a8b8d4);--line:light-dark(#dfe6f1,#25406b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -23,10 +23,17 @@ svg:active{cursor:grabbing}
 .land{fill:var(--land)}
 .cell{fill:transparent;stroke:var(--edge);stroke-width:.6;vector-effect:non-scaling-stroke}
 .cell:hover{fill:color-mix(in srgb,var(--hi) 25%,transparent)}
-.cell.on{fill:var(--claim);stroke:var(--land)}
-.cell.on:hover{fill:color-mix(in srgb,var(--claim) 80%,var(--hi))}
+.cell.on{fill:var(--claim);fill-opacity:.55;stroke:var(--land)}
+.cell.on:hover{fill-opacity:.7}
 .cell.sel{stroke:var(--hi);stroke-width:2.5}
 .coast{fill:none;stroke:var(--claim);stroke-width:.9;vector-effect:non-scaling-stroke;pointer-events:none}
+.lake{fill:var(--sea);stroke:var(--water);stroke-width:.5;vector-effect:non-scaling-stroke}
+.river{fill:none;stroke:var(--water);stroke-width:1.1;vector-effect:non-scaling-stroke;pointer-events:none}
+.road{fill:none;stroke:var(--road);stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}
+.border{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:5 4;vector-effect:non-scaling-stroke;pointer-events:none}
+.lbl{font-weight:500;fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-linejoin:round;pointer-events:none;text-anchor:middle;dominant-baseline:central}
+.lbl.big{font-weight:700}
+.lbl[hidden]{display:none}
 .dot{fill:var(--claim);pointer-events:none;opacity:.6}
 .dot.on{fill:var(--land);opacity:1}
 #tip{position:absolute;pointer-events:none;background:var(--panel);color:var(--ink);padding:6px 10px;border-radius:6px;font-size:14px;box-shadow:0 4px 14px #0003;display:none;max-width:240px;border:1px solid var(--line)}
@@ -101,7 +108,7 @@ li .nm{overflow:hidden;text-overflow:ellipsis}
   <ul id="mine"></ul>
   <h2>Biggest unclaimed territories</h2>
   <ul id="big"></ul>
-  <p class="src">Pubs and coastline from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> and <a href="https://www.naturalearthdata.com/">Natural Earth</a>, December 2026. Areas are land only. <span id="saveNote">Visits are saved in this browser.</span> A fan-made map, not affiliated with J D Wetherspoon.</p>
+  <p class="src">Pubs from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, towns from <a href="https://www.geonames.org/">GeoNames</a>, coastline, roads and rivers from <a href="https://www.naturalearthdata.com/">Natural Earth</a>, December 2026. Areas are land only. <span id="saveNote">Visits are saved in this browser.</span> A fan-made map, not affiliated with J D Wetherspoon.</p>
   </div>
  </aside>
 </div>
@@ -111,14 +118,14 @@ li .nm{overflow:hidden;text-overflow:ellipsis}
 const UK_KM2=243245, LS='spoons.visited.v1';
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('en-GB');
-let pubs=[],byId=new Map(),visited=new Map(),sel=null,cells,dots,zoom,svg,W=1000,H=1300,proj,db=null,uid=null;
+let labels,pubs=[],byId=new Map(),visited=new Map(),sel=null,cells,dots,zoom,svg,W=1000,H=1300,proj,db=null,uid=null;
 
 function loadLocal(){try{const a=JSON.parse(localStorage.getItem(LS)||'{}');for(const k in a)visited.set(k,a[k])}catch(e){}}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(Object.fromEntries(visited)))}catch(e){}}
 
 async function main(){
  loadLocal();
- const [pj,uk]=await Promise.all([fetch('pubs.json').then(r=>r.json()),fetch('uk.json').then(r=>r.json())]);
+ const [pj,uk,base]=await Promise.all([fetch('pubs.json').then(r=>r.json()),fetch('uk.json').then(r=>r.json()),fetch('base.json').then(r=>r.json()).catch(()=>null)]);
  pubs=pj; pubs.forEach(p=>byId.set(p.id,p));
  const land={type:'Feature',geometry:uk};
  proj=d3.geoTransverseMercator().rotate([2,-49]).fitExtent([[20,20],[W-20,H-20]],land);
@@ -131,13 +138,34 @@ async function main(){
  const landD=path(land);
  svg.append('defs').append('clipPath').attr('id','clip').append('path').attr('d',landD);
  g.append('path').attr('class','land').attr('d',landD);
+ if(base){
+  const ml=c=>path({type:'MultiLineString',coordinates:c});
+  g.append('path').attr('class','road').attr('d',ml(base.roads));
+  g.append('path').attr('class','river').attr('d',ml(base.rivers));
+  g.append('path').attr('class','lake').attr('d',path({type:'MultiPolygon',coordinates:base.lakes}));
+  g.append('path').attr('class','border').attr('d',ml(base.borders));
+ }
  const cg=g.append('g').attr('clip-path','url(#clip)');
  cells=cg.selectAll('path').data(pubs).join('path').attr('class','cell').attr('d',(p,i)=>vor.renderCell(i))
   .on('mousemove',(e,p)=>tip(e,p)).on('mouseleave',()=>$('tip').style.display='none')
   .on('click',(e,p)=>select(p,false));
  g.append('path').attr('class','coast').attr('d',landD);
  dots=g.append('g').selectAll('circle').data(pubs).join('circle').attr('class','dot').attr('cx',p=>p.x).attr('cy',p=>p.y).attr('r',1.6);
- zoom=d3.zoom().scaleExtent([1,60]).on('zoom',e=>{g.attr('transform',e.transform);dots.attr('r',Math.max(.35,1.8/Math.sqrt(e.transform.k)))});
+ const places=(base?.places||[]).map(([n,lon,lat,pop])=>{const [x,y]=proj([lon,lat]);return{n,x,y,pop}});
+ labels=g.append('g').selectAll('text').data(places).join('text').attr('class',d=>d.pop>=250000?'lbl big':'lbl').attr('x',d=>d.x).attr('y',d=>d.y).text(d=>d.n);
+ let raf=0,cur=d3.zoomIdentity;
+ const declutter=()=>{raf=0;
+  const k=cur.k,s=Math.min(svg.node().clientWidth/W,svg.node().clientHeight/H)||1,px=k*s;
+  const kept=[],sm=px<1?.85:1,fs=d=>(d.pop>=250000?13:11.5)*sm;
+  labels.each(function(d){
+   const f=fs(d),w=d.n.length*f*.55+4,h=f+4,x=d.x*px,y=d.y*px;
+   const ok=kept.length<(px*60)&&!kept.some(b=>Math.abs(b.x-x)*2<b.w+w&&Math.abs(b.y-y)*2<b.h+h);
+   if(ok)kept.push({x,y,w,h});
+   this.toggleAttribute("hidden",!ok);if(ok){this.setAttribute("font-size",f/px);this.setAttribute("stroke-width",3/px)}
+  });
+ };
+ zoom=d3.zoom().scaleExtent([1,60]).on('zoom',e=>{cur=e.transform;g.attr('transform',e.transform);dots.attr('r',Math.max(.35,1.8/Math.sqrt(e.transform.k)));raf||=requestAnimationFrame(declutter)});
+ new ResizeObserver(()=>{raf||=requestAnimationFrame(declutter)}).observe(svg.node());
  svg.call(zoom).on('dblclick.zoom',null);
  $('zin').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1.8);
  $('zout').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.8);

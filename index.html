@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spoons territory</title>
+<meta name="claude:search" content="A Voronoi map of the UK split into one territory per Wetherspoon pub. Mark the pubs you have visited and their cells turn navy blue, claiming that patch of the country, with totals for land area and share of the UK. Search pubs by name or town, zoom and pan the map. A pub-crawl conquest map, like a territory game, in a simple blue and white style.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--navy:#1c3f7a;--sea:light-dark(#e6edf7,#0a1a33);--land:light-dark(#fff,#13294d);--edge:light-dark(#c5d2e6,#2d4672);
+--claim:light-dark(#1c3f7a,#6f9be6);--hi:light-dark(#5b8fd9,#b5cff7);
+--panel:light-dark(#fff,#0f2244);--ink:light-dark(#14264a,#eef3fb);--muted:light-dark(#5a6b88,#a8b8d4);--line:light-dark(#dfe6f1,#25406b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sea);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:100%}
+#map{position:relative;overflow:hidden}
+svg{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+svg:active{cursor:grabbing}
+.land{fill:var(--land)}
+.cell{fill:transparent;stroke:var(--edge);stroke-width:.6;vector-effect:non-scaling-stroke}
+.cell:hover{fill:color-mix(in srgb,var(--hi) 25%,transparent)}
+.cell.on{fill:var(--claim);stroke:var(--land)}
+.cell.on:hover{fill:color-mix(in srgb,var(--claim) 80%,var(--hi))}
+.cell.sel{stroke:var(--hi);stroke-width:2.5}
+.coast{fill:none;stroke:var(--claim);stroke-width:.9;vector-effect:non-scaling-stroke;pointer-events:none}
+.dot{fill:var(--claim);pointer-events:none;opacity:.6}
+.dot.on{fill:var(--land);opacity:1}
+#tip{position:absolute;pointer-events:none;background:var(--panel);color:var(--ink);padding:6px 10px;border-radius:6px;font-size:14px;box-shadow:0 4px 14px #0003;display:none;max-width:240px;border:1px solid var(--line)}
+#tip b{display:block}
+#zoom{position:absolute;left:14px;bottom:14px;display:flex;flex-direction:column;gap:6px}
+#zoom button{width:44px;height:44px;font-size:22px;padding:0;background:var(--panel);color:var(--claim);border:1px solid var(--edge)}
+#status{position:absolute;left:14px;top:12px;color:var(--claim);font-size:13px}
+aside{background:var(--panel);overflow:auto;border-left:1px solid var(--line)}
+header{background:var(--navy);color:#fff;padding:22px 20px 20px}
+.in{padding:18px 20px 28px}
+h1{font-size:32px;line-height:1.05;margin:0 0 6px;font-weight:700}
+.lede{margin:0;color:#d6e1f3;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:8px}
+.stat b{display:block;font-size:26px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--claim)}
+.stat span{font-size:13px;color:var(--muted)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:6px 0 20px}
+.bar i{display:block;height:100%;background:var(--claim);width:0;transition:width .4s}
+button{font:inherit;font-weight:500;border:0;border-radius:6px;background:var(--claim);color:var(--panel);padding:10px 16px;min-height:44px;cursor:pointer}
+button.ghost{background:transparent;color:var(--claim);border:1px solid var(--claim)}
+button:focus-visible,input:focus-visible,li:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+input{font:inherit;font-size:16px;width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--edge);background:transparent;color:var(--ink);min-height:44px;margin-top:4px}
+h2{font-size:15px;margin:24px 0 6px;font-weight:700;color:var(--claim)}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;gap:10px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
+li:hover{background:var(--sea)}
+li small{color:var(--muted);white-space:nowrap}
+li .nm{overflow:hidden;text-overflow:ellipsis}
+#card{margin-top:14px;padding:16px;border-radius:8px;border:2px solid var(--claim)}
+#card[hidden]{display:none}
+#card h3{margin:0;font-size:20px;line-height:1.2;color:var(--claim)}
+#card p{margin:2px 0 12px;color:var(--muted);font-size:14px}
+#card .row{display:flex;gap:8px;flex-wrap:wrap}
+.empty{color:var(--muted);font-size:14px;padding:6px}
+.src{margin-top:24px;font-size:13px;color:var(--muted)}
+.src a{color:inherit}
+@media(max-width:800px){
+ #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,58%) minmax(0,42%)}
+ aside{border-left:0;border-top:1px solid var(--line)}
+ header{padding:14px 16px}.in{padding:14px 16px 24px}
+ h1{font-size:24px}.lede{display:none}
+}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="map">
+  <svg id="svg" role="img" aria-label="Map of the UK divided into one territory per Wetherspoon pub"></svg>
+  <div id="status">Loading map…</div>
+  <div id="tip"></div>
+  <div id="zoom"><button id="zin" class="ghost" aria-label="Zoom in">+</button><button id="zout" class="ghost" aria-label="Zoom out">−</button><button id="zreset" class="ghost" aria-label="Reset view" style="font-size:16px">⌂</button></div>
+ </div>
+ <aside>
+  <header><h1>Spoons territory</h1>
+  <p class="lede">Every patch of the UK belongs to its nearest Wetherspoon. Visit a pub, mark it, and that land is yours.</p></header>
+  <div class="in">
+  <div class="stats">
+   <div class="stat"><b id="sN">0</b><span id="sNof">pubs visited</span></div>
+   <div class="stat"><b id="sA">0</b><span>km² claimed</span></div>
+   <div class="stat"><b id="sP">0%</b><span>of the UK</span></div>
+  </div>
+  <div class="bar"><i id="bar"></i></div>
+  <label for="q" style="font-size:14px;font-weight:500">Find a pub</label>
+  <input id="q" type="search" placeholder="Name or town, e.g. Moon Under Water" autocomplete="off">
+  <ul id="res"></ul>
+  <div id="card" hidden>
+   <h3 id="cN"></h3>
+   <p id="cM"></p>
+   <div class="row"><button id="cT">Mark as visited</button><button id="cZ" class="ghost">Zoom here</button></div>
+  </div>
+  <h2>Your territory</h2>
+  <ul id="mine"></ul>
+  <h2>Biggest unclaimed territories</h2>
+  <ul id="big"></ul>
+  <p class="src">Pubs and coastline from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> and <a href="https://www.naturalearthdata.com/">Natural Earth</a>, December 2026. Areas are land only. <span id="saveNote">Visits are saved in this browser.</span> A fan-made map, not affiliated with J D Wetherspoon.</p>
+  </div>
+ </aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+{
+const UK_KM2=243245, LS='spoons.visited.v1';
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString('en-GB');
+let pubs=[],byId=new Map(),visited=new Map(),sel=null,cells,dots,zoom,svg,W=1000,H=1300,proj,db=null,uid=null;
+
+function loadLocal(){try{const a=JSON.parse(localStorage.getItem(LS)||'{}');for(const k in a)visited.set(k,a[k])}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(Object.fromEntries(visited)))}catch(e){}}
+
+async function main(){
+ loadLocal();
+ const [pj,uk]=await Promise.all([fetch('pubs.json').then(r=>r.json()),fetch('uk.json').then(r=>r.json())]);
+ pubs=pj; pubs.forEach(p=>byId.set(p.id,p));
+ const land={type:'Feature',geometry:uk};
+ proj=d3.geoTransverseMercator().rotate([2,-49]).fitExtent([[20,20],[W-20,H-20]],land);
+ const path=d3.geoPath(proj);
+ const pts=pubs.map(p=>proj([p.lon,p.lat]));
+ pubs.forEach((p,i)=>{p.x=pts[i][0];p.y=pts[i][1]});
+ const vor=d3.Delaunay.from(pts).voronoi([-500,-500,W+500,H+500]);
+ svg=d3.select('#svg').attr('viewBox',`0 0 ${W} ${H}`).attr('preserveAspectRatio','xMidYMid meet');
+ const g=svg.append('g');
+ const landD=path(land);
+ svg.append('defs').append('clipPath').attr('id','clip').append('path').attr('d',landD);
+ g.append('path').attr('class','land').attr('d',landD);
+ const cg=g.append('g').attr('clip-path','url(#clip)');
+ cells=cg.selectAll('path').data(pubs).join('path').attr('class','cell').attr('d',(p,i)=>vor.renderCell(i))
+  .on('mousemove',(e,p)=>tip(e,p)).on('mouseleave',()=>$('tip').style.display='none')
+  .on('click',(e,p)=>select(p,false));
+ g.append('path').attr('class','coast').attr('d',landD);
+ dots=g.append('g').selectAll('circle').data(pubs).join('circle').attr('class','dot').attr('cx',p=>p.x).attr('cy',p=>p.y).attr('r',1.6);
+ zoom=d3.zoom().scaleExtent([1,60]).on('zoom',e=>{g.attr('transform',e.transform);dots.attr('r',Math.max(.35,1.8/Math.sqrt(e.transform.k)))});
+ svg.call(zoom).on('dblclick.zoom',null);
+ $('zin').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1.8);
+ $('zout').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.8);
+ $('zreset').onclick=()=>svg.transition().duration(400).call(zoom.transform,d3.zoomIdentity);
+ $('status').textContent=`${pubs.length} pubs · scroll or pinch to zoom, click a territory`;
+ render();
+ connectDb();
+}
+
+function tip(e,p){
+ const t=$('tip'),r=$('map').getBoundingClientRect();
+ t.replaceChildren();const b=document.createElement('b');b.textContent=p.n;t.append(b,`${p.c?p.c+' · ':''}${fmt(p.a)} km²${visited.has(p.id)?' · claimed':''}`);
+ t.style.display='block';
+ let x=e.clientX-r.left+14,y=e.clientY-r.top+14;
+ if(x+250>r.width)x-=270; t.style.left=x+'px';t.style.top=y+'px';
+}
+
+function select(p,zoomTo){
+ sel=p; $('card').hidden=false;
+ $('cN').textContent=p.n;
+ $('cM').textContent=[p.c,p.p,`${fmt(p.a)} km² of territory`].filter(Boolean).join(' · ');
+ if(zoomTo)zoomPub(p);
+ render();
+}
+function zoomPub(p){
+ const k=Math.max(6,Math.min(40,60/Math.sqrt(Math.max(p.a,1)/50)));
+ svg.transition().duration(600).call(zoom.transform,d3.zoomIdentity.translate(W/2,H/2).scale(k).translate(-p.x,-p.y));
+}
+
+function toggle(p){
+ if(visited.has(p.id)){visited.delete(p.id);db&&db.doc(`data/users/${uid}/${p.id}`).delete().catch(dbErr)}
+ else{const t=Date.now();visited.set(p.id,t);db&&db.doc(`data/users/${uid}/${p.id}`).set({t}).catch(dbErr)}
+ if(!db)pending.add(p.id);
+ saveLocal(); render();
+}
+function dbErr(e){$('saveNote').textContent='Could not save to your account just now; kept in this browser.'}
+
+function li(p,right){
+ const l=document.createElement('li');l.tabIndex=0;
+ const a=document.createElement('span');a.className='nm';a.textContent=p.n+(p.c?', '+p.c:'');
+ const s=document.createElement('small');s.textContent=right;
+ l.append(a,s);
+ const go=()=>select(p,true);l.onclick=go;l.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
+ return l;
+}
+
+function render(){
+ const on=pubs.filter(p=>visited.has(p.id));
+ const area=on.reduce((s,p)=>s+p.a,0);
+ $('sN').textContent=on.length;$('sNof').textContent=`of ${pubs.length} visited`;
+ $('sA').textContent=fmt(area);
+ const pc=area/UK_KM2*100;$('sP').textContent=(pc<10&&pc>0?pc.toFixed(1):Math.round(pc))+'%';
+ $('bar').style.width=Math.min(100,pc)+'%';
+ cells.classed('on',p=>visited.has(p.id)).classed('sel',p=>p===sel);
+ dots.classed('on',p=>visited.has(p.id));
+ cells.filter(p=>p===sel).raise();
+ if(sel){const v=visited.has(sel.id);$('cT').textContent=v?'Unclaim (not visited)':'Mark as visited';$('cT').className=v?'ghost':''}
+ const mine=on.sort((a,b)=>(visited.get(b.id)||0)-(visited.get(a.id)||0));
+ $('mine').replaceChildren(...(mine.length?mine.map(p=>li(p,fmt(p.a)+' km²')):[Object.assign(document.createElement('div'),{className:'empty',textContent:'Nothing claimed yet. Click a territory on the map or search for your local.'})]));
+ $('big').replaceChildren(...pubs.filter(p=>!visited.has(p.id)).slice(0,6).map(p=>li(p,fmt(p.a)+' km²')));
+}
+
+$('cT').onclick=()=>sel&&toggle(sel);
+$('cZ').onclick=()=>sel&&zoomPub(sel);
+$('q').oninput=()=>{
+ const q=$('q').value.trim().toLowerCase();
+ if(!q){$('res').replaceChildren();return}
+ const hits=pubs.filter(p=>(p.n+' '+p.c+' '+p.p).toLowerCase().includes(q)).slice(0,8);
+ $('res').replaceChildren(...(hits.length?hits.map(p=>li(p,visited.has(p.id)?'claimed':fmt(p.a)+' km²')):[Object.assign(document.createElement('div'),{className:'empty',textContent:'No pub matches that.'})]));
+};
+
+async function connectDb(){
+ try{
+  const [d,u]=await Promise.all([window.claude?.use?.('db'),window.claude?.use?.('user')]);
+  if(!d||!u)return;
+  const id=await u.id(); if(!id)return;
+  db=d;uid=id;
+  db.collection(`data/users/${uid}`).onSnapshot(snap=>{
+   if(snap.metadata?.fromCache&&!snap.docs.length)return;
+   const fromDb=new Map(snap.docs.map(s=>[s.id,s.data().t||0]));
+   // push anything marked here before the account answered
+   for(const k of pending){const t=visited.get(k);if(t&&!fromDb.has(k)){db.doc(`data/users/${uid}/${k}`).set({t}).catch(dbErr);fromDb.set(k,t)}else if(!t&&fromDb.has(k)){db.doc(`data/users/${uid}/${k}`).delete().catch(dbErr);fromDb.delete(k)}}
+   pending.clear();
+   visited=new Map([...fromDb].filter(([k])=>byId.has(k)));
+   saveLocal();render();
+   $('saveNote').textContent='Visits are saved to your Claude account, private to you.';
+  },dbErr);
+ }catch(e){}
+}
+const pending=new Set();
+
+main().catch(e=>{$('status').textContent='The map failed to load. Reload to try again.'});
+}
+</script>
+</body>
+</html>

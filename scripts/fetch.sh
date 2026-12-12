@@ -14,4 +14,6 @@ curl -s -L -o .data/cities15000.zip https://download.geonames.org/export/dump/ci
 unzip -o -q .data/cities15000.zip -d .data
 python3 scripts/coastline.py .data/ne10.geojson uk.json
 python3 scripts/territories.py .data/spoons.json uk.json pubs.json
+npm install --silent
+node scripts/cells.mjs .data/ne10.geojson pubs.json cells.json
 python3 scripts/basemap.py .data .data/cities15000.txt uk.json base.json

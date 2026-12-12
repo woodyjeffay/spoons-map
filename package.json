@@ -1,0 +1,13 @@
+{
+  "name": "spoons-map",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "./scripts/fetch.sh",
+    "serve": "python3 -m http.server 8000"
+  },
+  "devDependencies": {
+    "d3-delaunay": "^6.0.4",
+    "polygon-clipping": "^0.15.7"
+  }
+}

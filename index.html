@@ -7,7 +7,9 @@
 <meta name="claude:search" content="A Voronoi map of the UK split into one territory per Wetherspoon pub, drawn over a detailed street map. Mark the pubs you have visited and their cells turn navy blue, claiming that patch of the country, with totals for land area and share of the UK. Submit your territory to a public leaderboard and view other players' maps. Search pubs by name or town, zoom and pan like any web map. A pub-crawl conquest map in a simple blue and white style.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="modulepreload" href="vendor/maplibre-gl.mjs">
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
 <style>
 :root{color-scheme:light dark;
 --navy:#1c3f7a;--sea:light-dark(#dce7f4,#0a1a33);--land:light-dark(#fff,#13294d);--edge:light-dark(#c5d2e6,#2d4672);
@@ -18,25 +20,38 @@
 html,body{height:100%}
 body{margin:0;background:var(--panel);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow:hidden}
 #app{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:100%}
-#map{position:relative;height:100%;background:var(--sea);font:inherit}
-.leaflet-container{font-family:Rubik,system-ui,sans-serif}
-.leaflet-bar a,.leaflet-bar button{width:40px;height:40px;line-height:40px;font-size:20px;background:var(--panel);color:var(--claim);border:0;border-bottom:1px solid var(--line);display:block;text-align:center;text-decoration:none;cursor:pointer;padding:0;border-radius:0;min-height:0;font-weight:500}
-.leaflet-bar a:hover,.leaflet-bar button:hover{background:var(--sea);color:var(--claim)}
-.leaflet-bar{border:1px solid var(--edge)!important;box-shadow:0 2px 8px #0002!important;border-radius:6px;overflow:hidden}
-.leaflet-bar button:last-child{border-bottom:0}
-.leaflet-bar svg{width:20px;height:20px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:2}
-.leaflet-tooltip{background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:14px;padding:5px 9px;box-shadow:0 3px 10px #0003}
-.leaflet-tooltip b{display:block}
-.leaflet-tooltip-left:before,.leaflet-tooltip-right:before{display:none}
-.leaflet-control-attribution{font-size:11px;background:color-mix(in srgb,var(--panel) 85%,transparent)!important;color:var(--muted)}
-.leaflet-control-attribution a{color:var(--claim)}
-.labels{pointer-events:none}
-.leaflet-tile-pane{filter:grayscale(.75) saturate(1.2) brightness(1.04)}
-.night .leaflet-tile-pane{filter:invert(1) hue-rotate(185deg) grayscale(.55) brightness(.85) contrast(.9)}
-.town{font-weight:500;color:var(--ink);white-space:nowrap;text-shadow:0 0 3px var(--land),0 0 3px var(--land),0 0 2px var(--land);transform:translate(-50%,-50%);font-size:12px;pointer-events:none}
-.town.big{font-weight:700;font-size:14px}
-#status{position:absolute;right:12px;top:10px;z-index:500;background:color-mix(in srgb,var(--panel) 90%,transparent);color:var(--claim);font-size:13px;padding:4px 10px;border-radius:6px;pointer-events:none;max-width:70%}
+#stage{position:relative;height:100%;background:var(--sea);overflow:hidden}
+#map{position:absolute;inset:0;font:inherit}
+.maplibregl-ctrl-scale{background:color-mix(in srgb,var(--panel) 80%,transparent)!important;color:var(--muted);border-color:var(--muted)!important;font:12px Rubik,system-ui,sans-serif}
+.maplibregl-ctrl-attrib,.maplibregl-ctrl-attrib.maplibregl-compact{background:var(--panel)!important;color:var(--muted);font-size:11px}
+.maplibregl-ctrl-attrib a{color:var(--claim)!important}
+:root:has(#stage) .maplibregl-ctrl-attrib-button{background-color:#fff}
+#find{position:absolute;left:12px;top:12px;z-index:5;width:min(360px,calc(100% - 80px))}
+#q{margin:0;background:var(--panel);border-color:var(--edge);box-shadow:0 2px 10px #0003;padding-left:42px}
+#find svg{position:absolute;left:13px;top:12px;width:20px;height:20px;fill:none;stroke:var(--muted);stroke-width:2;pointer-events:none}
+#res{background:var(--panel);border:1px solid var(--edge);border-radius:6px;margin-top:6px;box-shadow:0 6px 20px #0004;overflow:auto;max-height:min(380px,50vh)}
+#res li{padding:10px 12px}#res li:last-child{border:0}#res li[aria-selected=true]{background:var(--sea)}
+#res .empty{padding:12px}
+#zoom{position:absolute;right:12px;top:12px;z-index:4;display:flex;flex-direction:column;border:1px solid var(--edge);border-radius:6px;overflow:hidden;box-shadow:0 2px 10px #0003}
+#zoom button{width:44px;height:44px;padding:0;border:0;border-bottom:1px solid var(--line);background:var(--panel);color:var(--claim);cursor:pointer;display:grid;place-items:center}
+#zoom button:last-child{border:0}#zoom button:hover{background:var(--sea)}#zoom button:focus-visible{outline-offset:-3px}#zoom [hidden]{display:none}
+#zoom svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#hover{position:absolute;left:384px;top:17px;z-index:3;background:var(--panel);font-size:14px;font-weight:500;padding:6px 12px;border-radius:6px;box-shadow:0 2px 10px #0003;pointer-events:none;white-space:nowrap}
+#hover:empty{display:none}
+.town{font-weight:700;font-size:13px;color:var(--ink);text-shadow:0 0 3px var(--land),0 0 3px var(--land);pointer-events:none}
+.maplibregl-popup.card{z-index:4}
+.card .maplibregl-popup-content{background:var(--panel);color:var(--ink);font:15px/1.45 Rubik,system-ui,sans-serif;border-radius:8px;padding:14px 16px 16px;box-shadow:0 6px 24px #0005}
+.card .maplibregl-popup-close-button{width:36px;height:36px;font-size:22px;color:var(--muted);border-radius:0 8px 0 0}
+.card.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,.card.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,.card.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip{border-top-color:var(--panel)}
+.card.maplibregl-popup-anchor-top .maplibregl-popup-tip,.card.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,.card.maplibregl-popup-anchor-top-right .maplibregl-popup-tip{border-bottom-color:var(--panel)}
+.card.maplibregl-popup-anchor-left .maplibregl-popup-tip{border-right-color:var(--panel)}.card.maplibregl-popup-anchor-right .maplibregl-popup-tip{border-left-color:var(--panel)}
+#card h3{margin:0 28px 0 0;font-size:18px;line-height:1.2;color:var(--claim)}
+#card p{margin:3px 0 0;color:var(--muted);font-size:14px}
+#card .row{display:flex;gap:8px;margin-top:12px}
+#card[hidden]{display:none}
+#status{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);z-index:5;background:var(--panel);color:var(--ink);font-size:14px;padding:8px 14px;border-radius:6px;box-shadow:0 2px 10px #0003;pointer-events:none;width:max-content;max-width:calc(100% - 24px)}
 #status:empty{display:none}
+#grip{display:none}
 aside{background:var(--panel);overflow:auto;border-left:1px solid var(--line)}
 header{background:var(--navy);color:#fff;padding:22px 20px 20px}
 .in{padding:18px 20px 28px}
@@ -47,21 +62,16 @@ h1{font-size:32px;line-height:1.05;margin:0 0 6px;font-weight:700}
 .stat span{font-size:13px;color:var(--muted)}
 .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:6px 0 20px}
 .bar i{display:block;height:100%;background:var(--claim);width:0;transition:width .4s}
-.in button{font:inherit;font-weight:500;border:0;border-radius:6px;background:var(--claim);color:var(--panel);padding:10px 16px;min-height:44px;cursor:pointer}
-.in button.ghost{background:transparent;color:var(--claim);border:1px solid var(--claim)}
-button:focus-visible,input:focus-visible,li:focus-visible,.leaflet-bar a:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.in button,#card button{font:inherit;font-weight:500;border:0;border-radius:6px;background:var(--claim);color:var(--panel);padding:10px 16px;min-height:44px;cursor:pointer}
+.in button.ghost,#card button.ghost{background:transparent;color:var(--claim);border:1px solid var(--claim)}
+button:focus-visible,input:focus-visible,li:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
 input{font:inherit;font-size:16px;width:100%;padding:10px 12px;border-radius:6px;border:1px solid var(--edge);background:transparent;color:var(--ink);min-height:44px;margin-top:4px}
 h2{font-size:15px;margin:24px 0 6px;font-weight:700;color:var(--claim)}
-ul{list-style:none;margin:0;padding:0}
+ul,ol{list-style:none;margin:0;padding:0}
 li{display:flex;justify-content:space-between;gap:10px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
 li:hover{background:var(--sea)}
 li small{color:var(--muted);white-space:nowrap}
 li .nm{overflow:hidden;text-overflow:ellipsis}
-#card{margin-top:14px;padding:16px;border-radius:8px;border:2px solid var(--claim)}
-#card[hidden]{display:none}
-#card h3{margin:0;font-size:20px;line-height:1.2;color:var(--claim)}
-#card p{margin:2px 0 12px;color:var(--muted);font-size:14px}
-#card .row{display:flex;gap:8px;flex-wrap:wrap}
 .empty{color:var(--muted);font-size:14px;padding:6px}
 .note{font-size:14px;color:var(--muted);margin:8px 0}
 .note[data-err]{color:var(--rival)}
@@ -71,26 +81,52 @@ h2 small{font-weight:400;color:var(--muted);font-size:13px;margin-left:6px}
 #lbForm button:disabled{opacity:.6}
 #lb li .rk{display:inline-block;min-width:2em;color:var(--claim)}
 #lb li.me{background:var(--sea);font-weight:500}
-#viewing{position:absolute;left:50%;transform:translateX(-50%);bottom:28px;z-index:500;background:var(--panel);border:2px solid var(--rival);border-radius:8px;padding:8px 8px 8px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 4px 14px #0003;font-size:14px;max-width:calc(100% - 24px)}
+#viewing{position:absolute;left:50%;transform:translateX(-50%);bottom:44px;width:max-content;z-index:500;background:var(--panel);border:2px solid var(--rival);border-radius:8px;padding:8px 8px 8px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 4px 14px #0003;font-size:14px;max-width:calc(100% - 24px)}
 #viewing[hidden]{display:none}
 #viewing button{font:inherit;font-weight:500;border:0;border-radius:6px;background:var(--rival);color:#fff;padding:8px 12px;min-height:40px;cursor:pointer;white-space:nowrap}
 .src{margin-top:24px;font-size:13px;color:var(--muted)}
 .src a{color:inherit}
+@media(max-width:1150px){#hover{display:none}}
 @media(max-width:800px){
- #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,60%) minmax(0,40%)}
- aside{border-left:0;border-top:1px solid var(--line)}
- header{padding:14px 16px}.in{padding:14px 16px 24px}
- h1{font-size:24px}.lede{display:none}
+ #app{display:block;position:relative;--peek:138px}
+ #stage{height:calc(100% - var(--peek))}
+ .maplibregl-ctrl-scale{display:none}
+ aside{position:absolute;inset:auto 0 0;z-index:10;height:min(82%,680px);transform:translateY(calc(100% - var(--peek)));transition:transform .28s ease-out;overflow:hidden;border:0;border-radius:14px 14px 0 0;box-shadow:0 -4px 20px #0004}
+ aside.open{transform:none;overflow:auto}
+ aside:not(.open) .more{visibility:hidden}
+ header{position:sticky;top:0;z-index:1;padding:14px 16px;min-height:56px}
+ h1{font-size:22px;margin:0}.lede{display:none}.in{padding:10px 16px 24px}
+ .stat b{font-size:22px}.bar{margin-bottom:14px}
+ #grip{display:grid;place-items:center;position:absolute;inset:0;width:100%;padding:0 18px;justify-content:end;background:none;border:0;color:#fff;cursor:pointer}
+ #grip svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;transition:transform .28s}
+ aside.open #grip svg{transform:rotate(180deg)}
 }
-@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <div id="app">
- <div id="map" role="application" aria-label="Map of the UK divided into one territory per Wetherspoon pub"><div id="status">Loading map…</div><div id="viewing" hidden><span id="vT"></span><button id="vBack" type="button">Back to my map</button></div></div>
- <aside>
+ <div id="stage">
+  <div id="map" aria-label="Map of the UK divided into one territory per Wetherspoon pub"></div>
+  <div id="find"><label for="q" class="vh">Find a pub</label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+   <input id="q" type="search" role="combobox" aria-expanded="false" aria-controls="res" aria-autocomplete="list" placeholder="Find a pub or town" autocomplete="off">
+   <ul id="res" role="listbox" aria-label="Matching pubs" hidden></ul></div>
+  <div id="zoom">
+   <button id="zIn" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+   <button id="zOut" type="button" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+   <button id="zUk" type="button" title="Whole UK" aria-label="Whole UK"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+   <button id="zMe" type="button" title="Nearest pub to me" aria-label="Nearest pub to me"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+  </div>
+  <div id="hover" aria-hidden="true"></div>
+  <div id="status" role="status">Loading map…</div>
+  <div id="viewing" hidden><span id="vT"></span><button id="vBack" type="button">Back to my map</button></div>
+  <div id="card" hidden><h3 id="cN"></h3><p id="cM"></p><p id="cA"></p>
+   <div class="row"><button id="cT" type="button">Mark as visited</button><button id="cZ" type="button" class="ghost">Zoom in</button></div></div>
+ </div>
+ <aside id="side">
   <header><h1>Spoons territory</h1>
-  <p class="lede">Every patch of the UK belongs to its nearest Wetherspoon. Visit a pub, mark it, and that land is yours.</p></header>
+  <p class="lede">Every patch of the UK belongs to its nearest Wetherspoon. Visit a pub, mark it, and that land is yours.</p>
+  <button id="grip" type="button" aria-expanded="false" aria-label="Show details"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button></header>
   <div class="in">
   <div class="stats">
    <div class="stat"><b id="sN">0</b><span id="sNof">pubs visited</span></div>
@@ -98,14 +134,7 @@ h2 small{font-weight:400;color:var(--muted);font-size:13px;margin-left:6px}
    <div class="stat"><b id="sP">0%</b><span>of the UK</span></div>
   </div>
   <div class="bar"><i id="bar"></i></div>
-  <label for="q" style="font-size:14px;font-weight:500">Find a pub</label>
-  <input id="q" type="search" placeholder="Name or town, e.g. Moon Under Water" autocomplete="off">
-  <ul id="res"></ul>
-  <div id="card" hidden>
-   <h3 id="cN"></h3>
-   <p id="cM"></p>
-   <div class="row"><button id="cT">Mark as visited</button><button id="cZ" class="ghost">Show territory</button></div>
-  </div>
+  <div class="more">
   <h2>Your territory</h2>
   <ul id="mine"></ul>
   <section id="lbBox" hidden>
@@ -117,11 +146,11 @@ h2 small{font-weight:400;color:var(--muted);font-size:13px;margin-left:6px}
   <p id="lbOff" class="note" hidden>The leaderboard lives on the website: <a href="https://spoons-map.vercel.app/">spoons-map.vercel.app</a></p>
   <h2>Biggest unclaimed territories</h2>
   <ul id="big"></ul>
-  <p class="src">Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Pubs from OpenStreetMap, December 2026. Coastline from <a href="https://www.naturalearthdata.com/">Natural Earth</a>; backup map towns from <a href="https://www.geonames.org/">GeoNames</a>. Areas are land only. <span id="saveNote">Visits are saved in this browser.</span> A fan-made map, not affiliated with J D Wetherspoon.</p>
+  <p class="src">Map by <a href="https://openfreemap.org/">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Pubs from OpenStreetMap, December 2026. Coastline from <a href="https://www.naturalearthdata.com/">Natural Earth</a>; backup map towns from <a href="https://www.geonames.org/">GeoNames</a>. Areas are land only. <span id="saveNote">Visits are saved in this browser.</span> A fan-made map, not affiliated with J D Wetherspoon.</p>
+  </div>
   </div>
  </aside>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
